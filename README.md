@@ -40,7 +40,7 @@ It suits product demos, tutorials, bug reports and short clips for social media.
 
 - Windows (developed and tested on Windows 11)
 - [Rust](https://rustup.rs), a recent stable version, with the Visual Studio C++ Build Tools
-- [FFmpeg](https://ffmpeg.org/download.html), available on your `PATH`
+- [FFmpeg](https://ffmpeg.org/download.html), version 8 or newer, available on your `PATH`
 
 ### Build
 
@@ -73,15 +73,17 @@ If `my-video.mp4` already exists, it is replaced.
 | `--no-zoom` | Keeps the background and cursor, but does not zoom |
 | `--settings <file>` | Uses another settings file |
 
-### Preview in the desktop app (early)
+### Desktop app (early)
 
-The app can play a recording with the zoom, cursor and background applied, without exporting it first. It also needs [Node.js](https://nodejs.org).
+The app can record, change zooms on a timeline, trim, change the look and export. There is no installer yet; building it also needs [Node.js](https://nodejs.org).
 
 ```powershell
 npm --prefix crates/app/ui install
 npm --prefix crates/app/ui run build
-cargo run --release -p ree-cord-app -- my-recording
+cargo run --release -p ree-cord-app
 ```
+
+Press **Ctrl+Shift+F9** or the Stop button to finish a recording. Recordings are saved in `Videos\ree-cord`.
 
 ## Changing the look
 
@@ -138,7 +140,7 @@ cargo test --workspace --exclude ree-cord-app
 
 ## Roadmap
 
-1. Desktop app: recording, editable zooms and export (live preview works)
+1. Desktop app: installer, more graphics cards and displays (recording, editing and export work)
 2. Microphone, system sound and webcam
 3. Window and area recording, real cursor shapes, motion blur
 4. macOS, then Linux

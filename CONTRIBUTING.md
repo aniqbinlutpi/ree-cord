@@ -43,7 +43,11 @@ Some things can only be checked on a real screen. These tests need [Python](http
 | If you changed | Run | What it does |
 |---|---|---|
 | Recording | `sh scripts/record_test.sh test-recording 60`, then `python scripts/check_sync.py test-recording` | Checks that clicks and video line up. It covers the screen and moves the mouse for about a minute. |
-| Live preview | `python scripts/check_preview.py run <recording folder> --export` | Checks speed, jumping, and that the preview matches the export. |
+| App: recording | `node scripts/test_recording.mjs` | Covers the screen and uses the real mouse and keyboard. |
+| App: editor | `node scripts/test_editor.mjs <recording folder>` | Checks every edit, undo, saving, and that the preview matches the export. |
+| App: export | `node scripts/test_export.mjs <recording folder>` | Checks the look settings, export, cancelling and errors. |
+
+The app tests need a special build: `cargo build --release -p ree-cord-app --features test-driver`. Never share that build.
 
 `record_test.sh` needs a Unix-style shell, such as Git Bash.
 
