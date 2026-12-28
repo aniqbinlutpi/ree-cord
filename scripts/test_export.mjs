@@ -4,7 +4,7 @@
 import { execFile, execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { check, finish, start, until, wait } from "./app_driver.mjs";
+import { appExe, check, finish, start, until, wait } from "./app_driver.mjs";
 
 const source = process.argv[2];
 const dir = "target/test-export";
@@ -147,9 +147,11 @@ try {
   check("the folder opens", shown.includes("shown"));
   await app.stop();
 
-  // A full disk, simulated: this stand-in for ffmpeg fails like the real one.
+  // A full disk, simulated: a copy of the app with a stand-in for its bundled
+  // ffmpeg, which fails like the real one.
   const fake = path.resolve(dir, "fake");
-  mkdirSync(fake);
+  mkdirSync(`${fake}/ffmpeg`, { recursive: true });
+  copyFileSync(appExe, `${fake}/app.exe`);
   const real = execFileSync("where", ["ffmpeg"]).toString().split(/\r?\n/)[0];
   writeFileSync(`${fake}/fake.rs`, `use std::process::{Command, exit};
 fn main() {
@@ -162,8 +164,8 @@ fn main() {
     }
     exit(Command::new(r"${real}").args(&args).status().unwrap().code().unwrap_or(1));
 }`);
-  execFileSync("rustc", ["-o", `${fake}/ffmpeg.exe`, `${fake}/fake.rs`]);
-  app = await start([dir], { PATH: `${fake};${process.env.PATH}`, Path: `${fake};${process.env.PATH}` });
+  execFileSync("rustc", ["-o", `${fake}/ffmpeg/ffmpeg.exe`, `${fake}/fake.rs`]);
+  app = await start([dir], `${fake}/app.exe`);
   page = app.main;
   await ready();
   await page.click("button", "Export");

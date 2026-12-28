@@ -42,10 +42,13 @@ Some things can only be checked on a real screen. These tests need [Python](http
 
 | If you changed | Run | What it does |
 |---|---|---|
-| Recording | `sh scripts/record_test.sh test-recording 60`, then `python scripts/check_sync.py test-recording` | Checks that clicks and video line up. It covers the screen and moves the mouse for about a minute. |
+| Recording | `sh scripts/record_test.sh test-recording 60`, then `python scripts/check_sync.py test-recording` | Checks that clicks and video line up. It covers the screen and moves the mouse for about a minute. Shorter recordings can fail on drift by chance. |
 | App: recording | `node scripts/test_recording.mjs` | Covers the screen and uses the real mouse and keyboard. |
 | App: editor | `node scripts/test_editor.mjs <recording folder>` | Checks every edit, undo, saving, and that the preview matches the export. |
 | App: export | `node scripts/test_export.mjs <recording folder>` | Checks the look settings, export, cancelling and errors. |
+| Installer | `powershell -File scripts/test_installer.ps1` | Installs the app, records with it, and uninstalls it. |
+
+Do not use the computer while a test that covers the screen or drives the app is running. To test with another encoder, set `REE_CORD_ENCODER`, for example to `h264_mf`.
 
 The app tests need a special build: `cargo build --release -p ree-cord-app --features test-driver`. Never share that build.
 

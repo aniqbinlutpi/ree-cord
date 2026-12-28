@@ -40,11 +40,11 @@ if ([U]::GetAncestor([U]::WindowFromPoint($p),2) -ne $h) { 'covered'; exit }
 const pressShortcut = `foreach ($k in 0x11,0x10,0x78) { [U]::keybd_event($k,0,0,[UIntPtr]::Zero) }
 foreach ($k in 0x78,0x10,0x11) { [U]::keybd_event($k,0,2,[UIntPtr]::Zero) }`;
 
-/** Share of dark pixels in a part of the last frame, and in the first frame. */
+/** Share of pixels as dark as the app's own windows in a part of the last frame, and in the first frame. */
 function dark(file, [x, y, w, h], from) {
   const pixels = execFileSync("ffmpeg", ["-v", "error", ...from, "-i", file, "-frames:v", "1", "-vf",
     `crop=${w}:${h}:${x}:${y},format=gray`, "-f", "rawvideo", "-"], { maxBuffer: 1e8 });
-  return pixels.filter((value) => value < 128).length / pixels.length;
+  return pixels.filter((value) => value < 50).length / pixels.length;
 }
 
 const app = await start(["--recordings", folder]);

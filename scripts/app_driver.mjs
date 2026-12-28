@@ -123,21 +123,21 @@ class Page {
   }
 }
 
-export async function start(args, env = {}) {
+export const appExe = path.resolve("target/release/ree-cord-app.exe");
+
+export async function start(args, exe = appExe) {
   const port = await new Promise((resolve) => {
     const server = createServer().listen(0, "127.0.0.1", () => {
       const { port } = server.address();
       server.close(() => resolve(port));
     });
   });
-  const exe = path.resolve("target/release/ree-cord-app.exe");
   if (!existsSync(exe)) throw new Error("build the app first");
   const process = spawn(exe, args, {
     stdio: "ignore",
     env: {
       ...globalThis.process.env,
       REE_CORD_TEST_PORT: port,
-      ...env,
     },
   });
   const closed = new Promise((resolve) => process.on("exit", resolve));
