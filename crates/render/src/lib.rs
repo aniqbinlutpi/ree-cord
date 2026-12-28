@@ -13,11 +13,40 @@ use ree_cord_core::settings::Settings;
 use ree_cord_core::{cursor, zoom};
 use ree_cord_ffmpeg::{Decoder, Encoder};
 
-use gpu::{Gpu, Scene};
+use gpu::Gpu;
+pub use gpu::Scene;
 
-const FPS: u32 = 60;
+pub const FPS: u32 = 60;
 /// Frames that may wait between two stages.
 const QUEUE: usize = 4;
+
+/// Everything needed to draw a recording, calculated once. The export and the
+/// live preview both use this, so they cannot disagree.
+pub struct Plan {
+    pub project: Project,
+    /// Width and height of the finished video.
+    pub output: (u32, u32),
+    /// What to draw in each video frame, at [`FPS`] frames per second.
+    pub scenes: Vec<Scene>,
+}
+
+impl Plan {
+    pub fn new(dir: &Path, settings: &Settings) -> Result<Self> {
+        settings.check()?;
+        let (project, events) = Project::load(dir)?;
+        let frames = ((project.duration * f64::from(FPS)).round() as usize).max(1);
+        let clicks = zoom::clicks(&project, &events);
+        let cursor =
+            cursor::smooth(&events, &clicks, frames, f64::from(FPS), settings.cursor.smoothing);
+        ensure!(cursor.len() == frames, "the recording has no mouse events");
+        let segments = zoom::segments(&clicks, project.duration, &settings.zoom);
+        let size = (project.width, project.height);
+        let views = camera::path(&segments, &cursor, size, FPS, &settings.zoom);
+        let scenes =
+            views.iter().zip(&cursor).map(|(v, c)| scene(&project, settings, *v, *c)).collect();
+        Ok(Self { project, output: (settings.frame.width, settings.frame.height), scenes })
+    }
+}
 
 /// Renders the recording in `dir` to `out`. Calls `progress` with a value
 /// from 0 to 1.
@@ -27,23 +56,13 @@ pub fn render(
     settings: &Settings,
     mut progress: impl FnMut(f64),
 ) -> Result<()> {
-    settings.check()?;
-    let (project, events) = Project::load(dir)?;
+    let Plan { project, output, scenes } = Plan::new(dir, settings)?;
     let video = Project::video_path(dir);
     let same_file =
         out.canonicalize().is_ok_and(|out| video.canonicalize().is_ok_and(|v| v == out));
     ensure!(!same_file, "the output would overwrite the recording");
 
-    let frames = ((project.duration * f64::from(FPS)).round() as usize).max(1);
-    let clicks = zoom::clicks(&project, &events);
-    let cursor =
-        cursor::smooth(&events, &clicks, frames, f64::from(FPS), settings.cursor.smoothing);
-    ensure!(cursor.len() == frames, "the recording has no mouse events");
-    let segments = zoom::segments(&clicks, project.duration, &settings.zoom);
     let size = (project.width, project.height);
-    let views = camera::path(&segments, &cursor, size, FPS, &settings.zoom);
-
-    let output = (settings.frame.width, settings.frame.height);
     let gpu = Gpu::new(size, output)?;
     let mut encoder = Encoder::new(out, output, FPS, "rgba")?;
     let frame_bytes = size.0 as usize * size.1 as usize * 4;
@@ -80,7 +99,7 @@ pub fn render(
         });
 
         let mut drawing = Ok(());
-        for (index, (view, cursor)) in views.iter().zip(&cursor).enumerate() {
+        for (index, scene) in scenes.iter().enumerate() {
             // If the video is a little short, its last frame stays visible.
             if let Ok(screen) = next_screen.recv() {
                 gpu.set_screen(&screen);
@@ -90,11 +109,11 @@ pub fn render(
                 break;
             }
             let mut image = spare_images.try_recv().unwrap_or_default();
-            drawing = gpu.draw(&scene(&project, settings, *view, *cursor), &mut image);
+            drawing = gpu.draw(scene, &mut image);
             if drawing.is_err() || images.send(image).is_err() {
                 break;
             }
-            progress((index + 1) as f64 / frames as f64);
+            progress((index + 1) as f64 / scenes.len() as f64);
         }
         drop((next_screen, images));
 

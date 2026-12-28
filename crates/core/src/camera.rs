@@ -154,7 +154,7 @@ mod tests {
     /// Camera for clicks at (time, x, y). The cursor travels to each point in at
     /// most 0.6 s and arrives 0.1 s before the click.
     fn film(points: &[(f64, f64, f64)], duration: f64) -> Vec<View> {
-        let settings = Zoom::default();
+        let settings = Zoom::for_tests();
         let clicks: Vec<Click> =
             points.iter().map(|&(t, x, y)| Click { t, end: t, x, y }).collect();
         let cursor: Vec<(f64, f64)> = (0..(duration * f64::from(FPS)) as usize)
@@ -215,7 +215,7 @@ mod tests {
         let views = film(&[], 3.0);
         assert!(views.iter().all(|view| view.zoom == 1.0));
         let cursor = vec![(5.0, 5.0); 60];
-        let views = path(&[], &cursor, SIZE, FPS, &Zoom::default());
+        let views = path(&[], &cursor, SIZE, FPS, &Zoom::for_tests());
         assert!(views.iter().all(|view| *view == View { x: 1280.0, y: 720.0, zoom: 1.0 }));
     }
 
@@ -270,7 +270,7 @@ mod tests {
 
     #[test]
     fn follows_the_cursor_during_a_drag() {
-        let settings = Zoom::default();
+        let settings = Zoom::for_tests();
         let drag = Click { t: 1.0, end: 4.0, x: 400.0, y: 700.0 };
         let cursor: Vec<(f64, f64)> = (0..360)
             .map(|f| (400.0 + ((f64::from(f) / 60.0 - 1.0) / 3.0).clamp(0.0, 1.0) * 1900.0, 700.0))

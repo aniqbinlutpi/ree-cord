@@ -1,6 +1,9 @@
 //! Everything that can be tuned without changing code.
 
-use anyhow::{Result, ensure};
+use std::fs;
+use std::path::Path;
+
+use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -58,11 +61,11 @@ impl Default for Zoom {
     fn default() -> Self {
         Self {
             enabled: true,
-            level: 1.8,
+            level: 1.5,
             lead: 0.3,
             pan_lead: 0.8,
-            hold: 1.5,
-            merge: 2.5,
+            hold: 2.0,
+            merge: 4.0,
             margin: 0.2,
             zoom_speed: 8.0,
             pan_speed: 8.0,
@@ -89,6 +92,12 @@ impl Default for Frame {
 }
 
 impl Settings {
+    pub fn load(path: &Path) -> Result<Self> {
+        let text =
+            fs::read_to_string(path).with_context(|| format!("opening {}", path.display()))?;
+        serde_json::from_str(&text).with_context(|| format!("reading {}", path.display()))
+    }
+
     pub fn check(&self) -> Result<()> {
         let Self { zoom, cursor, frame } = self;
         ensure!((1.0..=8.0).contains(&zoom.level), "zoom.level must be from 1 to 8");
@@ -103,5 +112,13 @@ impl Settings {
         let even = |size: u32| (16..=8192).contains(&size) && size.is_multiple_of(2);
         ensure!(even(frame.width) && even(frame.height), "video size must be even, 16 to 8192");
         Ok(())
+    }
+}
+
+#[cfg(test)]
+impl Zoom {
+    /// Fixed values for tests, so that tuning the defaults does not break them.
+    pub fn for_tests() -> Self {
+        Self { level: 1.8, hold: 1.5, merge: 2.5, ..Self::default() }
     }
 }

@@ -6,7 +6,7 @@ Record your screen, run one command, and get a polished demo video with smooth z
 
 ![A sample app recorded with ree-cord: the camera zooms in on each click and follows the cursor](docs/images/demo.gif)
 
-> **Status: early prototype.** It works from the command line, on Windows only. A desktop app is planned.
+> **Status: early prototype.** It works from the command line, on Windows only. A desktop app is in progress; so far it can only preview a recording.
 
 ## What is this?
 
@@ -47,7 +47,7 @@ It suits product demos, tutorials, bug reports and short clips for social media.
 ```powershell
 git clone https://github.com/aniqbinlutpi/ree-cord.git
 cd ree-cord
-cargo build --release
+cargo build --release -p ree-cord
 ```
 
 The program is then at `target\release\ree-cord.exe`.
@@ -72,6 +72,16 @@ If `my-video.mp4` already exists, it is replaced.
 |---|---|
 | `--no-zoom` | Keeps the background and cursor, but does not zoom |
 | `--settings <file>` | Uses another settings file |
+
+### Preview in the desktop app (early)
+
+The app can play a recording with the zoom, cursor and background applied, without exporting it first. It also needs [Node.js](https://nodejs.org).
+
+```powershell
+npm --prefix crates/app/ui install
+npm --prefix crates/app/ui run build
+cargo run --release -p ree-cord-app -- my-recording
+```
 
 ## Changing the look
 
@@ -111,11 +121,12 @@ flowchart LR
 | `crates/render` | Draws the finished frames with `wgpu` |
 | `crates/ffmpeg` | Reads and writes video through FFmpeg |
 | `crates/cli` | The `ree-cord` command |
+| `crates/app` | The desktop app, built with Tauri and Svelte |
 
 To run the tests:
 
 ```powershell
-cargo test --workspace
+cargo test --workspace --exclude ree-cord-app
 ```
 
 ## Current limits
@@ -127,12 +138,14 @@ cargo test --workspace
 
 ## Roadmap
 
-1. Desktop app with live preview and editable zooms
+1. Desktop app: recording, editable zooms and export (live preview works)
 2. Microphone, system sound and webcam
 3. Window and area recording, real cursor shapes, motion blur
 4. macOS, then Linux
 
-See [PLAN.md](PLAN.md) for the design decisions behind the prototype.
+## Contributing
+
+Bug reports, ideas and code are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) to get started.
 
 ## License
 

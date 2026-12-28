@@ -76,7 +76,7 @@ mod tests {
 
     fn times(clicks: &[f64], duration: f64) -> Vec<(f64, f64, usize)> {
         let clicks: Vec<Click> = clicks.iter().map(|t| click(*t)).collect();
-        segments(&clicks, duration, &Zoom::default())
+        segments(&clicks, duration, &Zoom::for_tests())
             .iter()
             .map(|s| {
                 ((s.start * 10.0).round() / 10.0, (s.end * 10.0).round() / 10.0, s.clicks.len())
@@ -112,13 +112,13 @@ mod tests {
     #[test]
     fn zoom_lasts_until_a_drag_ends() {
         let drag = Click { end: 9.0, ..click(5.0) };
-        let result = segments(&[drag], 20.0, &Zoom::default());
+        let result = segments(&[drag], 20.0, &Zoom::for_tests());
         assert_eq!((result.len(), result[0].end), (1, 10.5));
     }
 
     #[test]
     fn can_be_switched_off() {
-        let settings = Zoom { enabled: false, ..Zoom::default() };
+        let settings = Zoom { enabled: false, ..Zoom::for_tests() };
         assert!(segments(&[click(5.0)], 10.0, &settings).is_empty());
     }
 

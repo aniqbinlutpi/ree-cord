@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
 use clap::{Parser, Subcommand};
 use ree_cord_capture::Recorder;
 use ree_cord_core::settings::Settings;
@@ -96,9 +96,7 @@ fn render(recording: &Path, out: &Path, settings: Option<PathBuf>, no_zoom: bool
             path
         }
     };
-    let text = fs::read_to_string(&path).with_context(|| format!("opening {}", path.display()))?;
-    let mut settings: Settings =
-        serde_json::from_str(&text).with_context(|| format!("reading {}", path.display()))?;
+    let mut settings = Settings::load(&path)?;
     settings.zoom.enabled &= !no_zoom;
 
     let started = Instant::now();
