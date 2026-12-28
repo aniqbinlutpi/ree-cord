@@ -1,5 +1,7 @@
 //! Turns clicks into zoom segments.
 
+use serde::{Deserialize, Serialize};
+
 use crate::project::{Event, EventKind, Project};
 use crate::settings::Zoom;
 
@@ -13,12 +15,22 @@ pub struct Click {
 }
 
 /// A stretch of time during which the video is zoomed in.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Segment {
     pub start: f64,
     pub end: f64,
-    /// Never empty, in time order.
-    pub clicks: Vec<Click>,
+    pub level: f64,
+    pub target: Target,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Target {
+    /// Keep the clicks and the cursor in view.
+    Follow,
+    /// Stay at one point, in screen pixels.
+    Fixed { x: f64, y: f64 },
 }
 
 /// Clicks on the recorded monitor. Clicks on other monitors are ignored.
@@ -44,25 +56,36 @@ pub fn clicks(project: &Project, events: &[Event]) -> Vec<Click> {
     clicks
 }
 
+/// The automatic zooms.
 pub fn segments(clicks: &[Click], duration: f64, settings: &Zoom) -> Vec<Segment> {
     let mut segments: Vec<Segment> = Vec::new();
     if !settings.enabled {
         return segments;
     }
-    for &click in clicks {
+    let mut last_click = f64::NEG_INFINITY;
+    for click in clicks {
         let start = (click.t - settings.lead).max(0.0);
         let end = (click.end + settings.hold).min(duration);
         match segments.last_mut() {
-            Some(last)
-                if start <= last.end
-                    || click.t - last.clicks[last.clicks.len() - 1].end < settings.merge =>
-            {
+            Some(last) if start <= last.end || click.t - last_click < settings.merge => {
                 last.end = last.end.max(end);
-                last.clicks.push(click);
             }
-            _ => segments.push(Segment { start, end, clicks: vec![click] }),
+            _ => {
+                segments.push(Segment { start, end, level: settings.level, target: Target::Follow })
+            }
         }
+        last_click = click.end;
     }
+    segments
+}
+
+/// Puts zooms in time order and cuts off overlaps.
+pub fn tidy(mut segments: Vec<Segment>) -> Vec<Segment> {
+    segments.sort_by(|a, b| a.start.total_cmp(&b.start));
+    for i in 1..segments.len() {
+        segments[i - 1].end = segments[i - 1].end.min(segments[i].start);
+    }
+    segments.retain(|segment| segment.end > segment.start);
     segments
 }
 
@@ -79,7 +102,8 @@ mod tests {
         segments(&clicks, duration, &Zoom::for_tests())
             .iter()
             .map(|s| {
-                ((s.start * 10.0).round() / 10.0, (s.end * 10.0).round() / 10.0, s.clicks.len())
+                let inside = clicks.iter().filter(|c| (s.start..=s.end).contains(&c.t)).count();
+                ((s.start * 10.0).round() / 10.0, (s.end * 10.0).round() / 10.0, inside)
             })
             .collect()
     }
@@ -134,5 +158,12 @@ mod tests {
         ];
         let found = clicks(&project, &events);
         assert_eq!(found, [Click { t: 2.0, end: 2.1, x: 50.0, y: 5.0 }]);
+    }
+
+    #[test]
+    fn tidying_sorts_and_removes_overlaps() {
+        let zoom = |start, end| Segment { start, end, level: 2.0, target: Target::Follow };
+        let tidied = tidy(vec![zoom(5.0, 9.0), zoom(1.0, 6.0), zoom(5.0, 7.0)]);
+        assert_eq!(tidied, [zoom(1.0, 5.0), zoom(5.0, 7.0)]);
     }
 }

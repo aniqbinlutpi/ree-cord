@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 
+use crate::edits::write_file;
+
 const VERSION: u32 = 1;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -57,8 +59,7 @@ impl Project {
         }
         out.flush()?;
         // Written last: its presence means the recording is complete.
-        fs::write(dir.join("project.json"), serde_json::to_string_pretty(self)?)?;
-        Ok(())
+        write_file(&dir.join("project.json"), self)
     }
 
     pub fn load(dir: &Path) -> Result<(Self, Vec<Event>)> {

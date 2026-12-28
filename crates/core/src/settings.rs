@@ -6,6 +6,8 @@ use std::path::Path;
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 
+use crate::edits::write_file;
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Settings {
@@ -96,6 +98,16 @@ impl Settings {
         let text =
             fs::read_to_string(path).with_context(|| format!("opening {}", path.display()))?;
         serde_json::from_str(&text).with_context(|| format!("reading {}", path.display()))
+    }
+
+    /// Settings of the recording in `dir`, or the defaults if it has none.
+    pub fn of_recording(dir: &Path) -> Result<Self> {
+        let path = dir.join("settings.json");
+        if path.exists() { Self::load(&path) } else { Ok(Self::default()) }
+    }
+
+    pub fn save(&self, dir: &Path) -> Result<()> {
+        write_file(&dir.join("settings.json"), self)
     }
 
     pub fn check(&self) -> Result<()> {

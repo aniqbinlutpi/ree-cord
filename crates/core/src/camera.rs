@@ -2,7 +2,7 @@
 
 use crate::settings::Zoom;
 use crate::spring::Spring;
-use crate::zoom::Segment;
+use crate::zoom::{Click, Segment, Target};
 
 /// The visible part of the screen: `1 / zoom` of its size, around `x`, `y`
 /// (in screen pixels).
@@ -16,52 +16,84 @@ pub struct View {
 /// Spring steps per second. Fixed, so the same input gives the same video.
 const RATE: u32 = 240;
 
-/// One axis of the camera. `focus` is where the view would be centred at full
-/// zoom; it always keeps the view inside the screen.
+/// One axis of the camera.
+///
+/// The position is a share from 0 (view against the left or top edge) to 1
+/// (against the other edge). Any share is inside the screen at any zoom, and
+/// zooming with a constant share zooms towards one fixed point.
 struct Axis {
     size: f64,
     target: f64,
-    focus: Spring,
+    share: Spring,
 }
 
 impl Axis {
     fn new(size: f64) -> Self {
-        Self { size, target: size / 2.0, focus: Spring::at_rest(size / 2.0) }
+        Self { size, target: 0.5, share: Spring::at_rest(0.5) }
     }
 
-    fn clamp(&self, value: f64, level: f64) -> f64 {
-        let half = self.size / level / 2.0;
-        value.clamp(half, self.size - half)
+    fn center(&self, share: f64, zoom: f64) -> f64 {
+        self.size / 2.0 + (share - 0.5) * self.size * (1.0 - 1.0 / zoom)
+    }
+
+    /// The share that centres the view on `center`, not limited to the screen.
+    fn share_for(&self, center: f64, level: f64) -> f64 {
+        0.5 + (center - self.size / 2.0) / (self.size * (1.0 - 1.0 / level))
+    }
+
+    fn aim(&mut self, point: f64, level: f64) {
+        self.target = self.share_for(point, level).clamp(0.0, 1.0);
     }
 
     /// Moves the target just far enough that `point` is not in the margin.
-    fn include(&mut self, point: f64, settings: &Zoom) {
-        let reach = self.size / settings.level * (0.5 - settings.margin);
-        let target = self.target.clamp(point - reach, point + reach);
-        self.target = self.clamp(target, settings.level);
+    fn include(&mut self, point: f64, level: f64, margin: f64) {
+        let reach = self.size / level * (0.5 - margin);
+        let center = self.center(self.target, level);
+        self.aim(center.clamp(point - reach, point + reach), level);
     }
 
     /// Drags the view along if the cursor outruns it.
     fn keep_visible(&mut self, point: f64, level: f64) {
         let reach = self.size / level * 0.48;
-        self.focus.value = self.focus.value.clamp(point - reach, point + reach);
-    }
-
-    fn center(&self, zoom: f64, level: f64) -> f64 {
-        let middle = self.size / 2.0;
-        if level <= 1.0 {
-            return middle;
-        }
-        // Scaling the offset this way zooms towards one fixed point, and the
-        // view cannot leave the screen at any zoom in between.
-        let amount = (1.0 - 1.0 / zoom) / (1.0 - 1.0 / level);
-        middle + (self.clamp(self.focus.value, level) - middle) * amount
+        let center = self.center(self.share.value, level);
+        self.share.value = self.share_for(center.clamp(point - reach, point + reach), level);
     }
 }
 
-/// `cursor` is the cursor position for each video frame.
+/// Where a zoom starts looking, and from when on it follows the cursor.
+#[derive(Clone, Copy)]
+struct Anchor {
+    t: f64,
+    x: f64,
+    y: f64,
+}
+
+fn anchor(
+    segment: &Segment,
+    clicks: &[Click],
+    cursor: &[(f64, f64)],
+    look_ahead: usize,
+    fps: u32,
+    settings: &Zoom,
+) -> Anchor {
+    if let Target::Fixed { x, y } = segment.target {
+        return Anchor { t: segment.start, x, y };
+    }
+    // Usually a click is about to happen, and that is the thing to show.
+    let soon = segment.start..=(segment.start + settings.lead.max(1.0)).min(segment.end);
+    if let Some(click) = clicks.iter().find(|click| soon.contains(&click.t)) {
+        return Anchor { t: click.t, x: click.x, y: click.y };
+    }
+    let frame = (segment.start * f64::from(fps)) as usize + look_ahead;
+    let (x, y) = cursor[frame.min(cursor.len() - 1)];
+    Anchor { t: segment.start, x, y }
+}
+
+/// `cursor` is the cursor position for each video frame. `segments` must be in
+/// time order without overlaps, see [`crate::zoom::tidy`].
 pub fn path(
     segments: &[Segment],
+    clicks: &[Click],
     cursor: &[(f64, f64)],
     size: (u32, u32),
     fps: u32,
@@ -69,76 +101,90 @@ pub fn path(
 ) -> Vec<View> {
     let steps = (RATE / fps).max(1);
     let dt = 1.0 / f64::from(steps * fps);
-    let level = settings.level;
+    // A spring trails a moving target by 2 / speed seconds. Aiming at where the
+    // cursor will be by then cancels that out.
+    let look_ahead = (2.0 / settings.pan_speed * f64::from(fps)).round() as usize;
+
+    // A level of 1 shows the whole screen, so there is nothing to do for it.
+    let zooms: Vec<(Segment, Anchor)> = segments
+        .iter()
+        .filter(|segment| segment.level > 1.001 && !cursor.is_empty())
+        .map(|s| (*s, anchor(s, clicks, cursor, look_ahead, fps, settings)))
+        .collect();
     let mut x = Axis::new(f64::from(size.0));
     let mut y = Axis::new(f64::from(size.1));
     let mut zoom = Spring::at_rest(1.0);
     let mut entered = None;
     let mut index = 0;
 
-    // A spring trails a moving target by 2 / speed seconds. Aiming at where the
-    // cursor will be by then cancels that out.
-    let look_ahead = (2.0 / settings.pan_speed * f64::from(fps)).round() as usize;
-
     let mut views = Vec::with_capacity(cursor.len());
     for frame in 0..cursor.len() {
         let t = frame as f64 / f64::from(fps);
-        while index < segments.len() && t >= segments[index].end {
+        while index < zooms.len() && t >= zooms[index].0.end {
             index += 1;
         }
-        let upcoming = segments.get(index);
-        let segment = upcoming.filter(|segment| t >= segment.start);
+        let upcoming = zooms.get(index);
+        let current = upcoming.filter(|(segment, _)| t >= segment.start);
 
         // Still zooming out from the last segment: turn towards the next one.
-        if let Some(first) = upcoming.map(|segment| segment.clicks[0])
-            && segment.is_none()
-            && first.t - t <= settings.pan_lead
+        if let Some((segment, anchor)) = upcoming
+            && current.is_none()
+            && anchor.t - t <= settings.pan_lead
         {
-            x.target = x.clamp(first.x, level);
-            y.target = y.clamp(first.y, level);
+            x.aim(anchor.x, segment.level);
+            y.aim(anchor.y, segment.level);
         }
 
-        if let Some(segment) = segment {
+        let mut follow = false;
+        if let Some((segment, anchor)) = current {
+            let level = segment.level;
             if entered != Some(index) {
                 entered = Some(index);
-                let first = segment.clicks[0];
-                x.target = x.clamp(first.x, level);
-                y.target = y.clamp(first.y, level);
+                x.aim(anchor.x, level);
+                y.aim(anchor.y, level);
                 if zoom.value < 1.001 {
                     // Fully zoomed out, so jumping there is invisible.
-                    x.focus = Spring::at_rest(x.target);
-                    y.focus = Spring::at_rest(y.target);
+                    x.share = Spring::at_rest(x.target);
+                    y.share = Spring::at_rest(y.target);
                 }
             }
-            // Head for the next click early, so it is in view when it happens.
-            let next = segment.clicks.iter().find(|click| click.t >= t);
-            if let Some(click) = next.filter(|click| click.t - t <= settings.pan_lead) {
-                x.include(click.x, settings);
-                y.include(click.y, settings);
-            }
-            // The cursor comes last because it matters most: the view must not
-            // leave for the next click before the cursor does. Before the first
-            // click it may still be far away, and zooming in shows it anyway.
-            if t >= segment.clicks[0].t {
-                let (ahead_x, ahead_y) = cursor[(frame + look_ahead).min(cursor.len() - 1)];
-                x.include(ahead_x, settings);
-                y.include(ahead_y, settings);
+            if segment.target == Target::Follow {
+                // Head for the next click early, so it is in view when it happens.
+                let next = clicks.iter().find(|c| c.t >= t && c.t <= segment.end);
+                if let Some(click) = next.filter(|click| click.t - t <= settings.pan_lead) {
+                    x.include(click.x, level, settings.margin);
+                    y.include(click.y, level, settings.margin);
+                }
+                // The cursor comes last because it matters most: the view must
+                // not leave for the next click before the cursor does. Before
+                // the first click it may still be far away, and zooming in
+                // shows it anyway.
+                follow = t >= anchor.t;
+                if follow {
+                    let (ahead_x, ahead_y) = cursor[(frame + look_ahead).min(cursor.len() - 1)];
+                    x.include(ahead_x, level, settings.margin);
+                    y.include(ahead_y, level, settings.margin);
+                }
             }
         }
 
-        let zoom_target = if segment.is_some() { level } else { 1.0 };
+        let level = current.map_or(1.0, |(segment, _)| segment.level);
         // Frame 0 shows the starting state.
         for _ in 0..if frame == 0 { 0 } else { steps } {
-            zoom.step(zoom_target, settings.zoom_speed, dt);
-            x.focus.step(x.target, settings.pan_speed, dt);
-            y.focus.step(y.target, settings.pan_speed, dt);
+            zoom.step(level, settings.zoom_speed, dt);
+            x.share.step(x.target, settings.pan_speed, dt);
+            y.share.step(y.target, settings.pan_speed, dt);
         }
-        if segment.is_some_and(|segment| t >= segment.clicks[0].t) {
+        if follow {
             x.keep_visible(cursor[frame].0, level);
             y.keep_visible(cursor[frame].1, level);
         }
-        let zoom = zoom.value.clamp(1.0, level);
-        views.push(View { x: x.center(zoom, level), y: y.center(zoom, level), zoom });
+        let zoom = zoom.value.max(1.0);
+        views.push(View {
+            x: x.center(x.share.value.clamp(0.0, 1.0), zoom),
+            y: y.center(y.share.value.clamp(0.0, 1.0), zoom),
+            zoom,
+        });
     }
     views
 }
@@ -146,7 +192,7 @@ pub fn path(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::zoom::{Click, segments};
+    use crate::zoom::segments;
 
     const SIZE: (u32, u32) = (2560, 1440);
     const FPS: u32 = 60;
@@ -169,7 +215,8 @@ mod tests {
                 (from.1 + (to.1 - from.1) * s, from.2 + (to.2 - from.2) * s)
             })
             .collect();
-        let views = path(&segments(&clicks, duration, &settings), &cursor, SIZE, FPS, &settings);
+        let views =
+            path(&segments(&clicks, duration, &settings), &clicks, &cursor, SIZE, FPS, &settings);
         assert_eq!(views.len(), cursor.len());
         check(&views);
         for &(t, x, y) in points {
@@ -215,7 +262,7 @@ mod tests {
         let views = film(&[], 3.0);
         assert!(views.iter().all(|view| view.zoom == 1.0));
         let cursor = vec![(5.0, 5.0); 60];
-        let views = path(&[], &cursor, SIZE, FPS, &Zoom::for_tests());
+        let views = path(&[], &[], &cursor, SIZE, FPS, &Zoom::for_tests());
         assert!(views.iter().all(|view| *view == View { x: 1280.0, y: 720.0, zoom: 1.0 }));
     }
 
@@ -275,10 +322,52 @@ mod tests {
         let cursor: Vec<(f64, f64)> = (0..360)
             .map(|f| (400.0 + ((f64::from(f) / 60.0 - 1.0) / 3.0).clamp(0.0, 1.0) * 1900.0, 700.0))
             .collect();
-        let views = path(&segments(&[drag], 6.0, &settings), &cursor, SIZE, FPS, &settings);
+        let views =
+            path(&segments(&[drag], 6.0, &settings), &[drag], &cursor, SIZE, FPS, &settings);
         check(&views);
         for (view, point) in views.iter().zip(&cursor) {
             assert!(shows(*view, point.0, point.1));
         }
+    }
+
+    fn manual(zooms: &[Segment], cursor: &[(f64, f64)]) -> Vec<View> {
+        path(zooms, &[], cursor, SIZE, FPS, &Zoom::for_tests())
+    }
+
+    #[test]
+    fn a_fixed_zoom_ignores_the_cursor() {
+        let target = Target::Fixed { x: 1500.0, y: 600.0 };
+        let zoom = Segment { start: 1.0, end: 4.0, level: 3.0, target };
+        let cursor: Vec<(f64, f64)> = (0..300).map(|f| (f64::from(f) * 8.0, 100.0)).collect();
+        let view = manual(&[zoom], &cursor)[230];
+        assert!((view.x - 1500.0).abs() < 1.0 && (view.y - 600.0).abs() < 1.0, "{view:?}");
+        assert!((view.zoom - 3.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_zoom_without_clicks_follows_the_cursor() {
+        let zoom = Segment { start: 1.0, end: 5.0, level: 2.5, target: Target::Follow };
+        let cursor: Vec<(f64, f64)> =
+            (0..360).map(|f| (200.0 + f64::from(f) * 6.0, 1300.0)).collect();
+        for (view, point) in manual(&[zoom], &cursor)[60..300].iter().zip(&cursor[60..300]) {
+            assert!(shows(*view, point.0, point.1), "{view:?} {point:?}");
+        }
+    }
+
+    #[test]
+    fn touching_zooms_with_different_levels_do_not_jump() {
+        let zoom = |start, level, x| Segment {
+            start,
+            end: start + 2.0,
+            level,
+            target: Target::Fixed { x, y: 700.0 },
+        };
+        let zooms = [zoom(1.0, 1.3, 100.0), zoom(3.0, 5.0, 2500.0), zoom(5.0, 1.0, 0.0)];
+        let views = manual(&zooms, &[(0.0, 0.0); 480]);
+        for pair in views.windows(2) {
+            assert!((pair[1].zoom / pair[0].zoom - 1.0).abs() < 0.1, "{pair:?}");
+            assert!((pair[1].x - pair[0].x).abs() < 120.0, "{pair:?}");
+        }
+        assert!(views[479].zoom < 1.01);
     }
 }

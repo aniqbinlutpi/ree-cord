@@ -8,9 +8,10 @@ use std::path::PathBuf;
 use std::thread;
 
 use anyhow::{Context, Result};
+use ree_cord_core::edits::Edits;
 use ree_cord_core::project::Project;
 use ree_cord_core::settings::Settings;
-use ree_cord_render::{FPS, Plan};
+use ree_cord_render::{FPS, Recording};
 use serde::Serialize;
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::{AppHandle, Manager, State};
@@ -29,11 +30,9 @@ struct Info {
     test: bool,
 }
 
-fn plan(open: &Open) -> Result<Plan> {
+fn load(open: &Open) -> Result<(Recording, Settings)> {
     let dir = open.dir.as_ref().context("no recording is open")?;
-    let path = dir.join("settings.json");
-    let settings = if path.exists() { Settings::load(&path)? } else { Settings::default() };
-    Plan::new(dir, &settings)
+    Ok((Recording::load(dir)?, Settings::of_recording(dir)?))
 }
 
 fn text(error: impl Into<anyhow::Error>) -> String {
@@ -42,16 +41,19 @@ fn text(error: impl Into<anyhow::Error>) -> String {
 
 #[tauri::command(async)]
 fn info(open: State<Open>) -> Result<Info, String> {
-    let plan = plan(&open).map_err(text)?;
-    let screen = (plan.project.width, plan.project.height);
-    Ok(Info { screen, output: plan.output, fps: FPS, test: open.test.is_some() })
+    let (recording, settings) = load(&open).map_err(text)?;
+    let screen = (recording.project.width, recording.project.height);
+    let output = (settings.frame.width, settings.frame.height);
+    Ok(Info { screen, output, fps: FPS, test: open.test.is_some() })
 }
 
 /// The shader input for every frame, back to back, as raw bytes.
 #[tauri::command(async)]
 fn scenes(open: State<Open>) -> Result<Response, String> {
-    let plan = plan(&open).map_err(text)?;
-    Ok(Response::new(bytemuck::cast_slice(&plan.scenes).to_vec()))
+    let (recording, settings) = load(&open).map_err(text)?;
+    let edits = Edits::load(&recording.dir).map_err(text)?;
+    let scenes = recording.scenes(&settings, &edits).map_err(text)?;
+    Ok(Response::new(bytemuck::cast_slice(&scenes).to_vec()))
 }
 
 /// Saves a self-test result. The file name is in the `name` header.

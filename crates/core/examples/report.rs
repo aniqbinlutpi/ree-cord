@@ -5,6 +5,7 @@
 use std::path::Path;
 
 use anyhow::Result;
+use ree_cord_core::edits::Edits;
 use ree_cord_core::project::Project;
 use ree_cord_core::settings::Settings;
 use ree_cord_core::{camera, cursor, zoom};
@@ -27,13 +28,17 @@ fn main() -> Result<()> {
 
 fn report(dir: &str, settings: &Settings) -> Result<()> {
     let (project, events) = Project::load(Path::new(dir))?;
+    let edits = Edits::load(Path::new(dir))?;
     let fps = f64::from(FPS);
     let frames = (project.duration * fps).round() as usize;
     let clicks = zoom::clicks(&project, &events);
     let points = cursor::smooth(&events, &clicks, frames, fps, settings.cursor.smoothing);
-    let segments = zoom::segments(&clicks, project.duration, &settings.zoom);
+    let segments = edits
+        .zooms
+        .map(zoom::tidy)
+        .unwrap_or_else(|| zoom::segments(&clicks, project.duration, &settings.zoom));
     let size = (project.width, project.height);
-    let views = camera::path(&segments, &points, size, FPS, &settings.zoom);
+    let views = camera::path(&segments, &clicks, &points, size, FPS, &settings.zoom);
 
     let (width, height) = (f64::from(size.0), f64::from(size.1));
     let shows = |view: &camera::View, x: f64, y: f64| {
@@ -67,7 +72,10 @@ fn report(dir: &str, settings: &Settings) -> Result<()> {
     );
     let lengths: Vec<String> = segments
         .iter()
-        .map(|s| format!("{:.1}-{:.1} ({})", s.start, s.end, s.clicks.len()))
+        .map(|s| {
+            let inside = clicks.iter().filter(|c| (s.start..=s.end).contains(&c.t)).count();
+            format!("{:.1}-{:.1} ({inside})", s.start, s.end)
+        })
         .collect();
     println!("  zooms, start-end (clicks): {}", lengths.join(", "));
     let gaps: Vec<String> =

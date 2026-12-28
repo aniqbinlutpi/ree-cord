@@ -2,6 +2,7 @@
 
 pub mod camera;
 pub mod cursor;
+pub mod edits;
 pub mod project;
 pub mod settings;
 pub mod spring;

@@ -1,4 +1,3 @@
-use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, RecvTimeoutError};
@@ -7,7 +6,9 @@ use std::time::{Duration, Instant};
 use anyhow::{Result, bail};
 use clap::{Parser, Subcommand};
 use ree_cord_capture::Recorder;
+use ree_cord_core::edits::Edits;
 use ree_cord_core::settings::Settings;
+use ree_cord_render::Recording;
 
 /// Screen recorder with auto zoom.
 #[derive(Parser)]
@@ -85,29 +86,31 @@ fn render(recording: &Path, out: &Path, settings: Option<PathBuf>, no_zoom: bool
     if !recording.join("project.json").exists() {
         bail!("{} is not a finished recording", recording.display());
     }
-    let path = match settings {
-        Some(path) => path,
+    let settings = match settings {
+        Some(path) => Settings::load(&path)?,
         None => {
-            let path = recording.join("settings.json");
-            if !path.exists() {
-                // Written out so there is something to edit.
-                fs::write(&path, serde_json::to_string_pretty(&Settings::default())?)?;
-            }
-            path
+            let settings = Settings::of_recording(recording)?;
+            settings.save(recording)?; // so there is a file to edit
+            settings
         }
     };
-    let mut settings = Settings::load(&path)?;
-    settings.zoom.enabled &= !no_zoom;
 
     let started = Instant::now();
     let mut shown = 0;
-    ree_cord_render::render(recording, out, &settings, |done| {
+    let recording = Recording::load(recording)?;
+    let edits = if no_zoom {
+        Edits { zooms: Some(Vec::new()), ..Edits::load(&recording.dir)? }
+    } else {
+        Edits::load(&recording.dir)?
+    };
+    ree_cord_render::render(&recording, &settings, &edits, out, |done| {
         let percent = (done * 100.0) as u32;
         if percent > shown {
             shown = percent;
             print!("\rRendering {percent}%");
             let _ = std::io::stdout().flush();
         }
+        true
     })?;
     println!("\rSaved {} in {:.1} s", out.display(), started.elapsed().as_secs_f64());
     Ok(())
