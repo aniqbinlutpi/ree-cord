@@ -74,7 +74,10 @@ fn record(out: PathBuf, seconds: Option<f64>) -> Result<()> {
         }
     }
 
-    let project = recorder.stop()?;
+    let (project, skipped) = recorder.stop()?;
+    if skipped > 0 {
+        eprintln!("warning: this computer was too slow and skipped {skipped} frames");
+    }
     println!("Saved {:.1} s to {}", project.duration, out.display());
     if failed {
         bail!("screen capture ended early; the recording is saved up to that point");

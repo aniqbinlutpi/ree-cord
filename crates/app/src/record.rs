@@ -30,6 +30,8 @@ impl Stop {
 pub struct Recorded {
     path: PathBuf,
     ended_early: bool,
+    /// Seconds of video lost because this computer was too slow.
+    skipped: f64,
 }
 
 /// What the bar shows.
@@ -125,6 +127,7 @@ fn record_hidden(
         }
     }
     show_status(bar, Status::Saving);
-    recorder.stop()?;
-    Ok(Recorded { path, ended_early })
+    let (_, skipped) = recorder.stop()?;
+    let skipped = f64::from(skipped) / f64::from(ree_cord_render::FPS);
+    Ok(Recorded { path, ended_early, skipped })
 }

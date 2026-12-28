@@ -80,10 +80,12 @@ impl Recorder {
         self.screen.is_finished()
     }
 
-    pub fn stop(self) -> Result<Project> {
+    /// Saves the recording. Also returns how many frames were skipped because
+    /// this computer was too slow.
+    pub fn stop(self) -> Result<(Project, u32)> {
         let stopped = clock::now();
         let raw = self.mouse.stop()?;
-        let started = self.screen.stop(stopped)?;
+        let (started, skipped) = self.screen.stop(stopped)?;
 
         let seconds = |t: i64| clock::seconds(t - started);
         let mut events: Vec<Event> = Vec::with_capacity(raw.len());
@@ -110,6 +112,6 @@ impl Recorder {
         let duration = seconds(stopped).max(Duration::from_millis(1).as_secs_f64());
         let project = Project::new(self.size.0, self.size.1, self.scale, duration);
         project.save(&self.dir, &events)?;
-        Ok(project)
+        Ok((project, skipped))
     }
 }

@@ -29,9 +29,17 @@
     recording = true;
     error = "";
     try {
-      const result = await invoke<{ path: string; ended_early: boolean }>("record");
-      const note = "Recording stopped early, for example because the screen resolution changed.";
-      onopen(result.path, result.ended_early ? `${note} It is saved up to that point.` : "");
+      const result = await invoke<{ path: string; ended_early: boolean; skipped: number }>(
+        "record",
+      );
+      let note = "";
+      if (result.ended_early) {
+        note =
+          "Recording stopped early, for example because the screen resolution changed. It is saved up to that point.";
+      } else if (result.skipped > 0.5) {
+        note = `This computer was too slow to record everything: ${result.skipped.toFixed(1)} s of frames were skipped, so movement may stutter. Closing other programs may help.`;
+      }
+      onopen(result.path, note);
     } catch (problem) {
       error = `Recording failed. ${problem}`;
       await list();

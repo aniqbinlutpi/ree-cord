@@ -221,19 +221,17 @@ impl ScreenCapture {
         self.control.is_finished() || self.writer.is_finished()
     }
 
-    /// Finishes the video at time `end` and returns the time of its first
-    /// frame. If capture failed earlier, what was recorded is still kept.
-    pub fn stop(self, end: i64) -> Result<i64> {
+    /// Finishes the video at time `end`. Returns the time of its first frame,
+    /// and how many frames were skipped because the encoder was too slow. If capture failed earlier, what was recorded is still kept.
+    pub fn stop(self, end: i64) -> Result<(i64, u32)> {
         let handler = self.control.callback();
         if let Err(error) = self.control.stop() {
             eprintln!("screen capture: {error}");
         }
         let skipped = handler.lock().skipped;
-        if skipped > 0 {
-            eprintln!("warning: the encoder was too slow and skipped {skipped} frames");
-        }
         let _ = self.frames.send(Message::Stop { time: end });
         drop(self.frames);
-        self.writer.join().map_err(|_| anyhow!("the video thread crashed"))?
+        let start = self.writer.join().map_err(|_| anyhow!("the video thread crashed"))??;
+        Ok((start, skipped))
     }
 }
