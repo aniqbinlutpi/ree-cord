@@ -11,7 +11,7 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow};
-use ree_cord_ffmpeg::Encoder;
+use ree_cord_ffmpeg::{Encoder, Layout};
 use windows::Win32::Graphics::Direct3D11::{
     D3D11_CPU_ACCESS_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, D3D11_MAP_READ, D3D11_MAPPED_SUBRESOURCE,
     D3D11_TEXTURE2D_DESC, D3D11_USAGE_STAGING, ID3D11DeviceContext, ID3D11Multithread,
@@ -197,7 +197,7 @@ pub struct ScreenCapture {
 
 impl ScreenCapture {
     pub fn start(monitor: Monitor, size: (u32, u32), path: &Path) -> Result<Self> {
-        let encoder = Encoder::new(path, size, FPS, "bgra")?;
+        let encoder = Encoder::new(path, size, FPS, "bgra", Layout::Recording)?;
         let (frames, messages) = mpsc::channel();
         let (recycle, recycled) = mpsc::channel();
         let writer = thread::spawn(move || write_video(encoder, &messages, &recycle, size));

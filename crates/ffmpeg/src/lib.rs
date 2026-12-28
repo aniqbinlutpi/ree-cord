@@ -20,11 +20,11 @@ fn command() -> Command {
     command.args(["-hide_banner", "-loglevel", "error", "-nostdin"]);
     #[cfg(windows)]
     {
-        // Without its own group, Ctrl+C in the terminal would also stop
-        // ffmpeg and cut off the end of the video.
+        // Hides ffmpeg's console window. It also keeps Ctrl+C in our terminal
+        // from stopping ffmpeg, which would cut off the end of the video.
         use std::os::windows::process::CommandExt;
-        const CREATE_NEW_PROCESS_GROUP: u32 = 0x200;
-        command.creation_flags(CREATE_NEW_PROCESS_GROUP);
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
     }
     command
 }
@@ -67,6 +67,15 @@ fn finish(mut child: Child, errors: JoinHandle<String>) -> Result<()> {
     Ok(())
 }
 
+/// How the MP4 file is laid out.
+#[derive(Clone, Copy)]
+pub enum Layout {
+    /// Still playable if writing is interrupted, even by a crash.
+    Recording,
+    /// Starts playing before it is fully downloaded.
+    Sharing,
+}
+
 /// Encodes raw frames to an MP4 file.
 pub struct Encoder {
     child: Child,
@@ -76,7 +85,17 @@ pub struct Encoder {
 
 impl Encoder {
     /// `format` is an ffmpeg pixel format such as `bgra`.
-    pub fn new(path: &std::path::Path, size: (u32, u32), fps: u32, format: &str) -> Result<Self> {
+    pub fn new(
+        path: &std::path::Path,
+        size: (u32, u32),
+        fps: u32,
+        format: &str,
+        layout: Layout,
+    ) -> Result<Self> {
+        let flags = match layout {
+            Layout::Recording => "+hybrid_fragmented",
+            Layout::Sharing => "+faststart",
+        };
         let encoder = pick_encoder(size.0, size.1)?;
         let settings = ENCODERS.iter().find(|(name, _)| *name == encoder).expect("just picked").1;
         let mut child = command()
@@ -89,7 +108,7 @@ impl Encoder {
             .args(["-color_trc", "bt709", "-color_range", "tv"])
             .args(["-c:v", encoder])
             .args(settings)
-            .args(["-g", &fps.to_string(), "-movflags", "+faststart", "-y"])
+            .args(["-g", &fps.to_string(), "-movflags", flags, "-y"])
             .arg(path)
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
@@ -105,6 +124,12 @@ impl Encoder {
         self.stdin.write_all(frame)
     }
 
+    /// Stops at once, leaving an incomplete file.
+    pub fn cancel(mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+
     /// Waits until the file is complete. Also explains a failed `write`.
     pub fn finish(self) -> Result<()> {
         drop(self.stdin);
@@ -112,7 +137,7 @@ impl Encoder {
     }
 }
 
-/// Decodes a video to raw RGBA frames at a constant frame rate.
+/// Decodes a recording to raw RGBA frames. Recordings have a constant rate.
 pub struct Decoder {
     child: Child,
     stdout: ChildStdout,
@@ -120,11 +145,19 @@ pub struct Decoder {
 }
 
 impl Decoder {
-    pub fn new(path: &std::path::Path, fps: u32) -> Result<Self> {
-        let mut child = command()
+    /// Starts at frame number `first`.
+    pub fn new(path: &std::path::Path, fps: u32, first: usize) -> Result<Self> {
+        let mut command = command();
+        if first > 0 {
+            // Aim between two frames, so rounding cannot pick a neighbour.
+            let time = (first as f64 - 0.5) / f64::from(fps);
+            command.args(["-ss", &format!("{time:.6}")]);
+        }
+        let mut child = command
             .arg("-i")
             .arg(path)
-            .args(["-map", "0:v:0", "-vf", &format!("fps={fps},scale,format=rgba")])
+            .args(["-map", "0:v:0", "-vf", "scale,format=rgba"])
+            .args(["-fps_mode", "passthrough"])
             .args(["-f", "rawvideo", "pipe:1"])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())

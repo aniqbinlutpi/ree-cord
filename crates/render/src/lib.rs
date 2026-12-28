@@ -11,7 +11,7 @@ use ree_cord_core::camera::{self, View};
 use ree_cord_core::project::Project;
 use ree_cord_core::settings::Settings;
 use ree_cord_core::{cursor, zoom};
-use ree_cord_ffmpeg::{Decoder, Encoder};
+use ree_cord_ffmpeg::{Decoder, Encoder, Layout};
 
 use gpu::Gpu;
 pub use gpu::Scene;
@@ -64,7 +64,7 @@ pub fn render(
 
     let size = (project.width, project.height);
     let gpu = Gpu::new(size, output)?;
-    let mut encoder = Encoder::new(out, output, FPS, "rgba")?;
+    let mut encoder = Encoder::new(out, output, FPS, "rgba", Layout::Sharing)?;
     let frame_bytes = size.0 as usize * size.1 as usize * 4;
 
     // Decoding, drawing and encoding each get a thread, linked by short
@@ -76,7 +76,7 @@ pub fn render(
         let (used_image, spare_images) = mpsc::channel::<Vec<u8>>();
 
         let decoding = scope.spawn(move || -> Result<()> {
-            let mut decoder = Decoder::new(&video, FPS)?;
+            let mut decoder = Decoder::new(&video, FPS, 0)?;
             loop {
                 let mut screen = spare_screens.try_recv().unwrap_or_default();
                 screen.resize(frame_bytes, 0);
