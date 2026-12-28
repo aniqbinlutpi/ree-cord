@@ -4,7 +4,32 @@
   "identifier": "com.ree-cord.app",
   "build": { "frontendDist": "ui/dist" },
   "app": {
-    "windows": [{ "title": "ree-cord", "width": 1280, "height": 860 }],
+    "windows": [
+      {
+        "label": "main",
+        "title": "ree-cord",
+        "width": 1280,
+        "height": 860,
+        "minWidth": 900,
+        "minHeight": 600,
+        "backgroundColor": "#17181c"
+      },
+      {
+        "label": "bar",
+        "title": "ree-cord recording",
+        "width": 330,
+        "height": 52,
+        "visible": false,
+        "decorations": false,
+        "resizable": false,
+        "maximizable": false,
+        "alwaysOnTop": true,
+        "contentProtected": true,
+        "skipTaskbar": true,
+        "focusable": false,
+        "backgroundColor": "#17181c"
+      }
+    ],
     "security": {
       "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost; media-src recording: http://recording.localhost"
     }

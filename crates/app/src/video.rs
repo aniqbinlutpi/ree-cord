@@ -22,6 +22,8 @@ pub fn respond(path: Option<&Path>, request: &Request<Vec<u8>>) -> Response<Vec<
                 header::CONTENT_RANGE,
                 format!("bytes {start}-{}/{size}", start + body.len() as u64 - 1),
             )
+            // Every recording has the same address, so nothing may be reused.
+            .header(header::CACHE_CONTROL, "no-store")
             // Without this, the page may play the video but not draw from it.
             .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
             .body(body)

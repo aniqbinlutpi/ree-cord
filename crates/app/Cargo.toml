@@ -8,14 +8,23 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# For `scripts/app_driver.mjs`: lets a test control the interface. Never ship it.
+test-driver = []
+
 [build-dependencies]
 tauri-build = "2"
 
 [dependencies]
 anyhow.workspace = true
 bytemuck = "1"
+chrono = "0.4.46"
+ree-cord-capture.workspace = true
 ree-cord-core.workspace = true
 ree-cord-render.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2", features = ["custom-protocol"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-opener = "2"
