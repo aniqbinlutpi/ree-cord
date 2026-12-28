@@ -1,0 +1,20 @@
+[package]
+name = "ree-cord-render"
+description = "Scene rendering and video export"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+bytemuck = { version = "1", features = ["derive"] }
+pollster = "1"
+ree-cord-core.workspace = true
+ree-cord-ffmpeg.workspace = true
+wgpu = "31"
+
+[dev-dependencies]
+naga = { version = "31", features = ["wgsl-in"] }

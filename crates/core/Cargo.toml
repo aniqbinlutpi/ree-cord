@@ -1,0 +1,14 @@
+[package]
+name = "ree-cord-core"
+description = "Project format, zoom segments and camera path"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true

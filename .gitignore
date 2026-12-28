@@ -1,0 +1,33 @@
+# Build output
+/target/
+__pycache__/
+*.pdb
+
+# Recordings: they show your screen and mouse activity, so never share them
+/demo*/
+/recordings/
+events.jsonl
+*.mp4
+*.mkv
+*.mov
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Personal tool and editor settings
+.claude/settings.local.json
+.claude/worktrees/
+.vscode/
+.idea/
+
+# Logs, temporary and system files
+*.log
+*.tmp
+*.bak
+Thumbs.db
+desktop.ini
+.DS_Store
