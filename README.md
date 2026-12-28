@@ -136,4 +136,4 @@ See [PLAN.md](PLAN.md) for the design decisions behind the prototype.
 
 ## License
 
-No license has been chosen yet, so all rights are reserved for now.
+ree-cord is open source under the [MIT License](LICENSE). You are free to use, change and share it.

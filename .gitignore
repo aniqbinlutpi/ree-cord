@@ -4,12 +4,16 @@ __pycache__/
 *.pdb
 
 # Recordings: they show your screen and mouse activity, so never share them
-/demo*/
+/*demo*/
 /recordings/
+/*recording*/
+clicks.txt
 events.jsonl
 *.mp4
 *.mkv
 *.mov
+*.webm
+*.avi
 
 # Secrets
 .env
@@ -17,6 +21,10 @@ events.jsonl
 !.env.example
 *.pem
 *.key
+*.pfx
+*.p12
+credentials*.json
+secrets.*
 
 # Personal tool and editor settings
 .claude/settings.local.json
@@ -31,3 +39,8 @@ events.jsonl
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# App interface
+node_modules/
+/crates/app/ui/dist/
+/crates/app/gen/
