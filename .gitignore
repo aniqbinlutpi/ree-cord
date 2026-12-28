@@ -47,3 +47,5 @@ desktop.ini
 node_modules/
 /crates/app/ui/dist/
 /crates/app/gen/
+/crates/app/ffmpeg/
+/crates/app/THIRD-PARTY-LICENSES.txt

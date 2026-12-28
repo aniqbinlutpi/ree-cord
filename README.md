@@ -75,7 +75,7 @@ If `my-video.mp4` already exists, it is replaced.
 
 ### Desktop app (early)
 
-The app can record, change zooms on a timeline, trim, change the look and export. There is no installer yet; building it also needs [Node.js](https://nodejs.org).
+The app can record, change zooms on a timeline, trim, change the look and export. Building it also needs [Node.js](https://nodejs.org).
 
 ```powershell
 npm --prefix crates/app/ui install
@@ -84,6 +84,17 @@ cargo run --release -p ree-cord-app
 ```
 
 Press **Ctrl+Shift+F9** or the Stop button to finish a recording. Recordings are saved in `Videos\ree-cord`.
+
+To make an installer that includes FFmpeg (also needs [Python](https://www.python.org)):
+
+```powershell
+python scripts/get_ffmpeg.py
+python scripts/collect_licenses.py
+cd crates/app
+npx --prefix ui tauri build --config tauri.installer.json
+```
+
+It is saved in `target\release\bundle\nsis`.
 
 ## Changing the look
 
@@ -140,7 +151,7 @@ cargo test --workspace --exclude ree-cord-app
 
 ## Roadmap
 
-1. Desktop app: installer, more graphics cards and displays (recording, editing and export work)
+1. Desktop app: more graphics cards and displays, signed installer (recording, editing and export work)
 2. Microphone, system sound and webcam
 3. Window and area recording, real cursor shapes, motion blur
 4. macOS, then Linux

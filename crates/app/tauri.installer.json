@@ -1,0 +1,32 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "build": {
+    "beforeBuildCommand": {
+      "script": "npm run build",
+      "cwd": "ui"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "publisher": "ree-cord contributors",
+    "homepage": "https://github.com/aniqbinlutpi/ree-cord",
+    "license": "MIT",
+    "shortDescription": "Screen recorder with automatic zoom",
+    "resources": {
+      "ffmpeg/": "ffmpeg/",
+      "THIRD-PARTY-LICENSES.txt": "THIRD-PARTY-LICENSES.txt",
+      "../../LICENSE": "LICENSE.txt"
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
+  }
+}
