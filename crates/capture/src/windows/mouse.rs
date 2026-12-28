@@ -1,17 +1,18 @@
 //! Global mouse logging with a low-level hook on its own thread.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::sync::mpsc;
 use std::thread::{self, JoinHandle};
 
 use anyhow::{Context, Result, anyhow};
 use ree_cord_core::project::EventKind;
 use windows::Win32::Foundation::{LPARAM, LRESULT, POINT, WPARAM};
-use windows::Win32::System::Threading::GetCurrentThreadId;
+use windows::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, GetCursorPos, GetMessageW, HC_ACTION, MSG, MSLLHOOKSTRUCT, PostThreadMessageW,
-    SetWindowsHookExW, UnhookWindowsHookEx, WH_MOUSE_LL, WM_LBUTTONDOWN, WM_LBUTTONUP,
-    WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEMOVE, WM_QUIT, WM_RBUTTONDOWN, WM_RBUTTONUP,
+    CallNextHookEx, GA_ROOT, GetAncestor, GetCursorPos, GetMessageW, GetWindowThreadProcessId,
+    HC_ACTION, MSG, MSLLHOOKSTRUCT, PostThreadMessageW, SetWindowsHookExW, UnhookWindowsHookEx,
+    WH_MOUSE_LL, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEMOVE, WM_QUIT,
+    WM_RBUTTONDOWN, WM_RBUTTONUP, WindowFromPoint,
 };
 
 use super::clock;
@@ -27,6 +28,29 @@ pub struct RawEvent {
 thread_local! {
     // The hook runs on the thread that installed it, so no lock is needed.
     static LOG: RefCell<Vec<RawEvent>> = const { RefCell::new(Vec::new()) };
+    static ON_OWN_WINDOW: Cell<bool> = const { Cell::new(false) };
+}
+
+/// True for our own windows, such as the bar with the Stop button. They are not
+/// in the video, so clicks on them are not part of the recording.
+fn is_own_window(point: POINT) -> bool {
+    let mut process = 0;
+    unsafe {
+        // The web view inside our window belongs to another process.
+        let window = GetAncestor(WindowFromPoint(point), GA_ROOT);
+        GetWindowThreadProcessId(window, Some(&mut process));
+        process == GetCurrentProcessId()
+    }
+}
+
+/// Turns a press on our own window, and its release, into a movement.
+fn without_own_clicks(kind: EventKind, point: POINT) -> EventKind {
+    match kind {
+        EventKind::Down => ON_OWN_WINDOW.set(is_own_window(point)),
+        EventKind::Up => {}
+        EventKind::Move => return kind,
+    }
+    if ON_OWN_WINDOW.get() { EventKind::Move } else { kind }
 }
 
 fn push(kind: EventKind, point: POINT) {
@@ -86,7 +110,8 @@ unsafe extern "system" fn on_mouse(code: i32, wparam: WPARAM, lparam: LPARAM) ->
         };
         if let Some(kind) = kind {
             // For HC_ACTION, Windows guarantees that lparam points to this struct.
-            push(kind, unsafe { (*(lparam.0 as *const MSLLHOOKSTRUCT)).pt });
+            let point = unsafe { (*(lparam.0 as *const MSLLHOOKSTRUCT)).pt };
+            push(without_own_clicks(kind, point), point);
         }
     }
     unsafe { CallNextHookEx(None, code, wparam, lparam) }
